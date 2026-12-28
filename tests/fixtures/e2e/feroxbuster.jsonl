@@ -1,0 +1,4 @@
+{"type":"response","url":"http://target.example.com:8000/api","status":200,"content_length":512,"word_count":20,"method":"GET","line_count":5}
+{"type":"response","url":"https://target.example.com/login","status":401,"size":100,"words":5,"method":"POST"}
+{"type":"statistics","url":"whatever"}
+{"type":"response","url":"https://target.example.com/x","status":500}

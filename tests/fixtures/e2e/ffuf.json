@@ -1,0 +1,6 @@
+{"results":[
+ {"url":"http://scanme.example.com:8080/admin","status":200,"length":1234,"words":56,"lines":10,"duration":123456},
+ {"url":"http://scanme.example.com/secret","status":403,"length":12,"words":2},
+ {"input":{"FUZZ":"backup"},"status":301,"length":0,"words":0,"url":""},
+ {"status":500}
+]}

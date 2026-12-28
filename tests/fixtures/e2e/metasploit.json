@@ -1,0 +1,5 @@
+{"modules":[
+ {"name":"exploit/multi/http/x","target":"http://192.168.1.5:8080/app","session_opened":true,"session_id":"42","payload":"linux/x64/shell_reverse_tcp"},
+ {"module":"auxiliary/scanner/http/y","rhost":"192.168.1.6:445","session_opened":false},
+ {"target":"192.168.1.7","name":"z"}
+]}

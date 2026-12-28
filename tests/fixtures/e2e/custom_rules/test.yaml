@@ -1,0 +1,11 @@
+rules:
+  - name: "Vuln Pair"
+    description: "Test pair rule for custom rules dir."
+    type: pair_with_window
+    first: vuln_found
+    second: sqli_found
+    window_seconds: 600
+    chain_name: "Vuln Pair"
+    severity: high
+    on_match: "MATCH: vuln then sqli"
+    on_timeout: "TIMEOUT: vuln only"

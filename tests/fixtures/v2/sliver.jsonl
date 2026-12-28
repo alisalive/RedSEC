@@ -1,0 +1,3 @@
+{"time":"2024-06-01T12:00:00Z","level":"info","msg":"new session opened for implant abc123","hostname":"10.10.10.5"}
+{"time":"2024-06-01T12:00:05Z","level":"info","msg":"exec command whoami on session abc123","hostname":"10.10.10.5"}
+{"time":"2024-06-01T12:00:06Z","level":"info","msg":"heartbeat ok"}

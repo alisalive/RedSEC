@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" start="1705312800" version="7.94" xmloutputversion="1.05">
+  <host>
+    <address addr="192.168.1.1" addrtype="ipv4"/>
+    <ports>
+      <port protocol="tcp" portid="22"><state state="open"/><service name="ssh" product="OpenSSH" version="8.2" extrainfo="Ubuntu"/></port>
+      <port protocol="tcp" portid="80"><state state="open"/><service name="http" product="Apache" version="2.4"/></port>
+      <port protocol="tcp" portid="443"><state state="filtered"/><service name="https"/></port>
+    </ports>
+  </host>
+  <host>
+    <address addr="10.0.0.5" addrtype="ipv4"/>
+    <hostnames><hostname name="web01.example.com"/></hostnames>
+    <ports>
+      <port protocol="udp" portid="53"><state state="open"/></port>
+    </ports>
+  </host>
+  <host>
+    <address addr="fe80::1" addrtype="ipv6"/>
+    <ports><port protocol="tcp" portid="8080"><state state="open"/><service name="http-proxy"/></port></ports>
+  </host>
+</nmaprun>

@@ -1,0 +1,6 @@
+{"template-id":"test-xss","info":{"name":"Reflected XSS","severity":"high","tags":["xss","web"],"classification":{"cve-id":null,"cwe-id":["cwe-79"]}},"type":"http","host":"192.168.1.1","matched-at":"http://192.168.1.1/search?q=test","timestamp":"2024-01-15T10:00:00Z","matcher-name":"word"}
+{"template-id":"ssl-weak","info":{"name":"Weak SSL","severity":"medium","tags":"ssl,tls,crypto","classification":{"cve-id":"CVE-2016-2183"}},"type":"ssl","host":"https://192.168.1.1:8443/path","matched-at":"https://192.168.1.1:8443/","timestamp":"2024-01-15T10:05:00+00:00"}
+not json at all
+# a comment
+{"template-id":"dns-check","info":{"severity":"info","name":"DNS"},"type":"dns","matched-at":"http://dns.example.com:53/abc","timestamp":"2024-01-15T10:10:00.123456Z"}
+{"template-id":"no-target","info":{"severity":"low","name":"X"},"type":"http","matched-at":""}

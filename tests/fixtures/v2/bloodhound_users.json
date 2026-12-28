@@ -1,0 +1,1 @@
+{"data":[{"ObjectIdentifier":"S-1-5-21-1","Properties":{"name":"JDOE@CORP.LOCAL","domain":"CORP.LOCAL","enabled":true}},{"ObjectIdentifier":"S-1-5-21-2","Properties":{"name":"SVC_SQL@CORP.LOCAL","domain":"CORP.LOCAL","enabled":true}}],"meta":{"type":"users","count":2,"version":4}}

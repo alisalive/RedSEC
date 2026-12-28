@@ -1,0 +1,23 @@
+Certipy v4.8.2 - by Oliver Lyak (ly4k)
+
+[*] Finding certificate templates
+[*] Found 34 certificate templates
+[*] Finding certificate authorities
+[*] Found 1 certificate authority
+Domain Name                         : CORP.LOCAL
+CA Name                             : CORP-CA
+DNS Name                            : dc01.corp.local
+
+Certificate Templates
+  0
+    Template Name                       : ESC1-Template
+    Enabled                             : True
+    Client Authentication               : True
+    Enrollee Supplies Subject           : True
+    ESC1                                : True
+  1
+    Template Name                       : User
+    Enabled                             : True
+    ESC1                                : False
+[*] Enumeration output folder: /tmp/certipy
+[*] Got certificate with UPN 'Administrator@corp.local'

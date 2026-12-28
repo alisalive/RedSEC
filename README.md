@@ -1,427 +1,156 @@
-# RedSEC
+# redsec
 
-![CI](https://github.com/alisalive/RedSEC/actions/workflows/ci.yml/badge.svg)
+redsec reads the output of red-team tools and turns it into one story: normalized events, MITRE
+ATT&CK mapping, per-host attack chains, detection rules, SIEM exports and an HTML report.
 
-**Red team log aggregation, correlation, and SEC export tool.**
+That is the whole job. It is not a SIEM and it does not store logs.
 
----
+v2 is the Rust rewrite of the old Python tool (alisalive/RedSEC v1.2.0). Python is gone. Same
+CLI, same stdout and file formats on the v1 test set (the parity harness is still in
+tests/tools/compare_e2e.py), then a batch of changes on purpose - see below. One binary, no
+runtime deps.
 
-## Why RedSEC?
+## usage
 
-During red team engagements, I kept running into the same problem:
-nmap outputs XML, nuclei outputs JSONL, ffuf outputs JSON — all
-scattered across different terminals and files. Writing the final
-pentest report meant manually piecing together what happened, when,
-and in what order.
-
-I wanted a tool that would automatically collect all of that output,
-correlate events into attack chains, and produce something useful —
-both for my own reporting and for the defender who needs to understand
-what they missed.
-
-The SEC integration came from reading Risto Vaarandi's 2002 IEEE paper
-on Simple Event Correlator. Vaarandi built SEC for defenders — to
-correlate log events and detect attack patterns. I thought: what if
-we feed offensive tool output into SEC? What if a red teamer's logs
-could directly tell a defender "here is what I did, and here is the
-SEC rule that would have caught me"?
-
-That question became RedSEC.
-
-SEC project: https://github.com/simple-evcorr/sec
-
----
-
-## Features
-
-- 9 tool parsers — nmap, subfinder, ffuf, feroxbuster, nuclei, sqlmap, hydra,
-  metasploit, impacket
-- YAML-based attack chain correlation — rules match event sequences within
-  configurable time windows
-- MITRE ATT&CK mapping — every event automatically enriched with technique ID
-  and tactic name
-- Detection risk heuristic — score (0.0 to 1.0) estimates SOC detection
-  likelihood per event based on tool, event type, and port
-- SEC export — generates .conf files with 5 rule types: Single,
-  SingleWithThreshold, PairWithWindow, Context, and Synthetic rules,
-  consumable directly by Vaarandi's SEC daemon
-- HTML report — dark-theme timeline with severity badges, MITRE technique tags,
-  and detection risk bars; no external dependencies
-- LogZilla HTTP Event Receiver export — push events directly to LogZilla or
-  write LogZilla-formatted JSON lines to a file
-- Cross-platform — Windows, Linux, macOS
-
----
-
-## Installation
-
-    git clone https://github.com/alisalive/RedSEC
-    cd RedSEC
-    pip install -e .
-
----
-
-## Usage
-
-Basic scan with nmap and nuclei output:
-
-    redsec scan --nmap scan.xml --nuclei findings.jsonl --out-log redsec.log
-
-Full pipeline with multiple tools and all outputs:
+    redsec version                       # version + which ATT&CK dataset is baked in
+    redsec logzilla-test --url URL [--token TOKEN]
 
     redsec scan \
-      --nmap scan.xml \
-      --subfinder subs.json \
-      --ffuf dirs.json \
-      --nuclei vulns.jsonl \
-      --hydra creds.txt \
-      --out-html report.html \
-      --out-sec rules.conf \
-      --out-log redsec.log
-
-Print version and SEC tool reference:
-
-    redsec version
-
----
-
-## How It Works
-
-    Tool output files
-          |
-          v
-    Parsers (per-tool)          -- normalize to RedSecEvent
-          |
-          v
-    MitreMapper                 -- enrich with T-ID and tactic
-          |
-          v
-    DetectionScorer             -- assign risk score 0.0-1.0
-          |
-          v
-    CorrelationEngine           -- match YAML rules -> AttackChains
-          |
-          v
-    SecExporter                 -- write .conf (Single, SingleWithThreshold, PairWithWindow, Context, Synthetic rules)
-    HtmlExporter                -- write dark-theme HTML report
-    JsonExporter                -- write raw JSON (optional)
-
----
-
-## Screenshots
-
-![RedSEC version output](screenshots/01_version.png)
-
-![Full scan with LogZilla push — terminal output](screenshots/02_logzilla_scan_terminal.png)
-
-![LogZilla dashboard showing ingested RedSEC events](screenshots/03_logzilla_events.png)
-
-![Generated HTML report](screenshots/04_html_report.png)
-
----
-
-## SEC Integration
-
-RedSEC exports attack chains as .conf files for SEC (Simple Event Correlator)
-by Risto Vaarandi. The full integration workflow:
-
-**Step 1** — Run RedSEC scan and generate SEC rules + event log:
-
-    redsec scan --nmap scan.xml --nuclei findings.jsonl \
-      --out-sec rules.conf --out-log redsec.log
-
-**Step 2** — Feed the event log to SEC:
-
-    sec --conf=rules.conf --input=redsec.log --fromstart
-
-SEC will fire alerts for each detected event and chain completion.
-Use `--fromstart` to process existing log files. Without it, SEC only
-monitors new lines appended to the file.
-
-Each chain produces:
-
-- `type=Single` rules per event — fires once per matching log line:
-
-      type=Single
-      ptype=RegExp
-      pattern=\S+ nmap port_scan 10\.0\.0\.1 .*port 22
-      desc=redsec_FULL_ATTACK_CHAIN_nmap_port_scan_a1b2c3d4
-      action=write - CHAIN: %s | EVENT: port_scan | TARGET: 10.0.0.1 | MITRE: T1046
-
-- `type=SingleWithThreshold` completion rule — fires when all events in the
-  chain are seen within the time window:
-
-      type=SingleWithThreshold
-      ptype=RegExp
-      pattern=CHAIN: Full Attack Chain
-      desc=Chain Full Attack Chain detected
-      action=write - REDSEC CHAIN COMPLETE: Full Attack Chain | severity=critical
-      window=86400
-      thresh=3
-
-SEC patterns are URL-aware: ffuf/feroxbuster events use the full URL as the
-pattern anchor to prevent duplicate matches across events sharing the same
-tool, event_type, and target.
-
----
-
-## LogZilla Integration
-
-RedSEC can export events to a [LogZilla](https://logzilla.net/) HTTP Event
-Receiver, either as a JSON-lines file or by pushing them directly over HTTP.
-Each event is formatted per LogZilla's
-[HTTP Event Receiver schema](https://logzilla.ai/docs/receiving-data/http-event-receiver)
-and wrapped in `{"events": [...]}`.
-
-**`--out-logzilla-json PATH`** — write every event to `PATH` in LogZilla's
-HTTP Receiver JSON format (one `{"events": [...]}` object per line):
-
-    redsec scan --nmap scan.xml --nuclei findings.jsonl \
-      --out-logzilla-json events.logzilla.jsonl
-
-**`--push-logzilla URL`** — push events directly to a running LogZilla
-instance at `URL` (the `/incoming` endpoint is appended automatically).
-Events are POSTed as `{"events": [...]}`; a successful push returns HTTP 202
-with `{"detail": "ok"}`:
-
-    redsec scan --nmap scan.xml --nuclei findings.jsonl \
-      --push-logzilla https://logzilla.example.com \
-      --logzilla-token YOUR_TOKEN
-
-**`--logzilla-token TOKEN`** — LogZilla API token, sent as
-`Authorization: token <token>`. If omitted, RedSEC falls back to the
-`LOGZILLA_TOKEN` environment variable:
-
-    export LOGZILLA_TOKEN=YOUR_TOKEN
-    redsec scan --nmap scan.xml --push-logzilla https://logzilla.example.com
-
-**`--logzilla-fresh-timestamps`** — when pushing to LogZilla, use the
-current time for every event's `ts` field instead of its original
-timestamp. LogZilla may reject events with old/stale timestamps (e.g.
-parsed from historical scan files) as "outdated"; this flag lets you push
-that data as if it were live. It only affects `--push-logzilla` — file
-export via `--out-logzilla-json` always keeps the original event
-timestamps, for offline/archival use:
-
-    redsec scan --nmap old_scan.xml \
-      --push-logzilla https://logzilla.example.com \
-      --logzilla-token YOUR_TOKEN \
-      --logzilla-fresh-timestamps
-
-Each event is mapped to LogZilla's fields as follows: `ts` (event timestamp
-as epoch seconds), `host` (target), `program` (`redsec`), `message` (event
-description), and `priority` — an RFC-3164 facility+severity value
-(`facility * 8 + severity`, facility=1/user-level) where the severity level
-is derived from the detection risk score: `>=0.7` → 2 (critical),
-`0.3-0.7` → 4 (warning), `<0.3` → 6 (info). `user_tags` carries the event's
-tags. MITRE technique/tactic, detection score, and chain ID (when
-applicable) are included as stringified values in `extra_fields`. The token
-is never written to log output, exception messages, or the JSON file.
-
-**`redsec logzilla-test`** — validate LogZilla connectivity and
-authentication before running a full scan, by sending a single minimal
-`redsec_connectivity_check` event:
-
-    redsec logzilla-test --url https://logzilla.example.com --token YOUR_TOKEN
-
-On success it prints the HTTP status returned by LogZilla. On failure it
-prints a clear, token-redacted message distinguishing authentication
-failures (HTTP 401/403) from network failures (unreachable host, timeout)
-and other server errors.
-
----
-
-## Smart Correlation (LLM-Based Template Detection)
-
-By default, RedSEC's correlation is entirely rule-based (YAML sequence/pair/
-context/synthetic rules). `--smart-correlate` adds an optional pre-pass that
-uses an LLM to find near-duplicate findings the YAML rules don't know about —
-e.g. the same missing-header or outdated-plugin finding repeated across dozens
-of hosts — and collapses them into a single representative event before the
-rule engine runs.
-
-This is an implementation of the unsupervised template-mining approach
-described in Vaarandi & Bahsi (2025), "Using Large Language Models for
-Template Detection from Security Event Logs": events are grouped by
-`(tool, event_type)`, each group is sent to the LLM to cluster into templates
-and label them in plain English, and the resulting clusters drive alert
-reduction — no predefined rules or training data required.
-
-**Usage:**
-
-    redsec scan --nmap scan.xml --nuclei findings.jsonl \
-      --smart-correlate --provider groq
-
-    redsec scan --nmap scan.xml --nuclei findings.jsonl \
-      --smart-correlate --provider anthropic
-
-`--provider` selects the LLM backend (`groq` or `anthropic`, default
-`anthropic`). Requires `GROQ_API_KEY` or `ANTHROPIC_API_KEY` to be set
-accordingly. If you don't have an `ANTHROPIC_API_KEY` set, use
-`--provider groq` instead — that's what was used to produce the measured
-results below.
-
-**Measured results** (165-event nuclei fixture, mixed real-world findings
-across ~25 hosts):
-
-    raw_count:     165
-    reduced_count: 146
-    reduction_pct: 11.5%
-
-`template_coverage` correctly identified the most widespread root cause in
-the fixture — "Missing X-Frame-Options Security Header" — present on 23
-distinct hosts as a single template, instead of 23 separate unrelated alerts.
-
-**Known limitation:** cross-chunk label merging (combining templates found
-independently by separate LLM calls on large scans) uses `difflib`
-character-level string similarity, which is order-sensitive. It correctly
-merges near-duplicates like "Weak SSL/TLS Cipher Suite Enabled" across
-chunks, but misses semantically identical labels with reordered wording —
-e.g. `"Nginx Default Welcome Page"` vs. `"Default Nginx Welcome Page
-Exposed"` score only 0.67 similarity, below the 0.8 merge threshold, despite
-describing the same finding. A future improvement would use token-set
-overlap or embedding similarity instead of character-level diffing to catch
-these cases.
-
----
-
-## Correlation Rule Types
-
-RedSEC supports 4 SEC-compatible correlation rule types:
-
-**Sequence** — fires when a defined event sequence occurs within a time window:
-
-    type=Single (per event) + type=SingleWithThreshold (chain completion)
-
-**PairWithWindow** — fires when event A is followed by event B within a
-time window; fires a different action if B never arrives:
-
-    type=PairWithWindow
-    ptype=RegExp
-    pattern=\S+ nmap port_scan 10\.0\.0\.1 .*port 22
-    desc=redsec_PAIR_port_scan_first_desc
-    ptype2=RegExp
-    pattern2=\S+ metasploit exploit_success 10\.0\.0\.1
-    desc2=redsec_PAIR_exploit_success_second_desc
-    window=300
-    action=write - ATTACK CHAIN CONFIRMED: port_scan led to exploit_success
-    action2=write - RECON ONLY: port_scan detected but no exploitation followed
-
-**Context** — fires when a trigger event and a match event share the same
-field value (e.g. same target IP) within a time window:
-
-    type=PairWithWindow
-    ptype=RegExp
-    pattern=\S+ nmap port_scan 10\.0\.0\.1
-    desc=redsec_CTX_port_scan_trigger_desc
-    ptype2=RegExp
-    pattern2=\S+ nuclei vuln_found 10\.0\.0\.1
-    desc2=redsec_CTX_vuln_found_match_desc
-    window=86400
-    action=write - FOCUSED ATTACK: port_scan and vuln_found on same target
-    action2=write - SCATTERED RECON: port_scan and vuln_found on different targets
-
-**Synthetic** — fires when a trigger event type exceeds a threshold count
-within a time window; generates an engine-created event:
-
-    type=Single (per trigger) + type=SingleWithThreshold (completion)
-    # SYNTHETIC EVENT CHAIN — generated by RedSEC correlation engine
-
----
-
-## Supported Tools
-
-    Tool          Phase                    Output flag
-    ------------- ------------------------ ------------------
-    nmap          Port scan                -oX (XML)
-    subfinder     Subdomain recon          -oJ (JSON)
-    ffuf          Web fuzzing              -o -of json
-    feroxbuster   Directory fuzzing        --output (JSONL)
-    nuclei        Vulnerability scan       -json (JSONL)
-    sqlmap        SQL injection            --output-dir (JSON)
-    hydra         Brute force              -o (text)
-    metasploit    Exploitation/Post-ex     JSON export
-    impacket      AD/Post-exploitation     text (secretsdump)
-
-Use `--out-log` to write parsed events as SEC-compatible log lines.
-Feed this file directly to SEC with: `sec --conf=rules.conf --input=redsec.log`
-
----
-
-## MITRE ATT&CK Coverage
-
-    Technique   Tactic              Name
-    ----------- ------------------- -----------------------------------
-    T1046       Discovery           Network Service Discovery
-    T1595       Reconnaissance      Active Scanning
-    T1083       Discovery           File and Directory Discovery
-    T1190       Initial Access      Exploit Public-Facing Application
-    T1110       Credential Access   Brute Force
-    T1078       Defense Evasion     Valid Accounts
-    T1021       Lateral Movement    Remote Services
-    T1003       Credential Access   OS Credential Dumping
-    T1059       Execution           Command and Scripting Interpreter
-    T1018       Discovery           Remote System Discovery
-    T1133       Initial Access      External Remote Services
-
----
-
-## Project Structure
-
-    redsec/
-    ├── redsec/
-    │   ├── __init__.py
-    │   ├── cli.py
-    │   ├── parsers/
-    │   │   ├── base.py
-    │   │   ├── nmap.py
-    │   │   ├── subfinder.py
-    │   │   ├── ffuf.py
-    │   │   ├── feroxbuster.py
-    │   │   ├── nuclei.py
-    │   │   ├── sqlmap.py
-    │   │   ├── hydra.py
-    │   │   ├── metasploit.py
-    │   │   └── impacket.py
-    │   ├── models/
-    │   │   ├── event.py
-    │   │   └── chain.py
-    │   ├── correlation/
-    │   │   ├── engine.py
-    │   │   └── rules/
-    │   │       └── default.yaml
-    │   ├── mitre/
-    │   │   └── mapper.py
-    │   ├── scoring/
-    │   │   └── detection.py
-    │   └── exporters/
-    │       ├── sec.py
-    │       ├── html.py
-    │       ├── json.py
-    │       └── logzilla.py
-    ├── tests/
-    ├── .github/
-    │   └── workflows/
-    │       └── ci.yml
-    ├── LICENSE
-    ├── CONTRIBUTING.md
-    ├── THEORETICAL_BACKGROUND.md
-    ├── README.md
-    ├── pytest.ini
-    └── pyproject.toml
-
----
-
-## Author
-
-alisalive — https://github.com/alisalive
-
----
-
-## Acknowledgements
-
-SEC (Simple Event Correlator) by Risto Vaarandi — https://ristov.github.io/
-
-SEC is the core integration target of RedSEC. The Single/SingleWithThreshold
-rule format is inspired by Vaarandi's original SEC design.
-RedSEC would not exist without SEC.
+      --nmap scan.xml --nuclei findings.jsonl --subfinder subs.jsonl \
+      --ffuf dirs.json --feroxbuster out.jsonl --sqlmap results.json \
+      --hydra creds.txt --metasploit msf.json --impacket hashes.txt \
+      --crackmapexec cme.txt --netexec nxc.txt --responder responder.log \
+      --bloodhound users.json --certipy certipy.txt --rubeus rubeus.txt \
+      --evilwinrm evilwinrm.log --kerbrute kerbrute.txt --gobuster gobuster.txt \
+      --nikto nikto.txt --masscan masscan.xml --naabu naabu.jsonl \
+      --cobaltstrike beacon_10.10.10.5.log --sliver sliver.jsonl \
+      --out-html report.html --out-sec rules.conf --out-json out.json \
+      --out-log redsec.log --out-logzilla-json lz.jsonl \
+      --out-ecs out.ecs.jsonl --out-ocsf out.ocsf.jsonl --out-cef out.cef \
+      --out-sigma sigma.yml --out-splunk hec.json \
+      [--rules-dir DIR] [--smart-correlate --provider anthropic|groq|local|ollama] \
+      [--llm-model M] [--llm-base-url URL] [--llm-cache cache.json] \
+      [--cluster-alerts auto|difflib|minhash] \
+      [--state state.json --out-diff diff.json] \
+      [--fail-on info|low|medium|high|critical] [--no-redact] \
+      [--tail --interval-ms 500 --duration-seconds 0] \
+      [--push-logzilla URL --logzilla-token TOKEN] \
+      [--push-splunk URL --splunk-token TOKEN] \
+      [--push-webhook URL --webhook-token TOKEN]
+
+23 inputs: nmap, nuclei, subfinder, ffuf, feroxbuster, sqlmap, hydra, metasploit, impacket,
+crackmapexec, netexec, responder, bloodhound, certipy, rubeus, evilwinrm, kerbrute, gobuster,
+nikto, masscan, naabu, cobaltstrike, sliver.
+
+## what changed in v2
+
+correlation:
+- group_by (host / target). a host-bound rule no longer glues events from two machines into
+  one chain. chains carry group_key and rule_name.
+- default windows are minutes now, not 86400 seconds.
+- per-condition counts: conditions: [{type: login_failed, count: 5}, login_success]
+- where predicates on target, tool, event_type, port, severity, protocol, description, tags,
+  user, source_ip, mitre_technique. ops: eq, ne, in, contains, regex, gte, lte, exists.
+- window_mode: between (rolling from the previous match) or from_start (the old way).
+- dedupe: true drops a sub-chain that a bigger chain already covers.
+- default rules for AD / internal / C2 events: AD enumeration, Kerberoasting -> DCSync, AS-REP
+  roast, hash capture -> login, certificate abuse, C2 command execution, persistence.
+
+ATT&CK:
+- data/attack_enterprise.json: 706 techniques cut from the official MITRE ATT&CK Enterprise
+  STIX bundle (v20.2) by tools/gen_attack_data.py. The old hand-written 11-entry dict is gone.
+- sub-techniques (T1110.001 Password Guessing, T1558.003 Kerberoasting ...), names, and every
+  tactic per technique (mitre_tactics).
+- redsec version prints the dataset version and provenance.
+
+parsers:
+- new: crackmapexec, netexec, responder, bloodhound, certipy (text + json), rubeus, evilwinrm,
+  kerbrute, gobuster, nikto, masscan (auto-detected inside the XML), naabu, cobaltstrike
+  (target taken from beacon_<host>.log), sliver.
+- new event types: host_found, account_found, share_found, hash_captured, kerberoast,
+  asrep_roast, dcsync, certificate_found, session_found, c2_checkin, command_exec, persistence.
+- every parser reports lines_total / lines_ignored / unparsed + samples. format drift gets a
+  warning instead of silently eating lines.
+- timestamps with UTC offsets are normalized to UTC.
+- parsers do not keep plaintext passwords. crackmapexec / netexec / kerbrute strip them before
+  the event is built. hydra raw keeps what the file had and exports redact it.
+
+redaction is ON by default. it runs before HTML / SEC / JSON / ECS / OCSF / CEF / Sigma / Splunk
+/ LogZilla and before any LLM prompt. covers hydra passwords, cme DOMAIN\user:pass, impacket
+LM:NT, Responder / NTLMv2 hashes, $krb5asrep$ / $krb5tgs$, url userinfo, Authorization
+Bearer/Splunk/Basic, JWTs, AWS/GitHub/Slack/Google/GitLab keys, PEM blocks, crypt(3)/bcrypt,
+json keys named like a secret. --no-redact is for the lab.
+
+exports:
+- ECS json lines (--out-ecs), OCSF Detection Finding 2004 (--out-ocsf), CEF:0 (--out-cef),
+  Sigma rules + Sigma temporal correlation rules with stable ids (--out-sigma), Splunk HEC
+  (--out-splunk, --push-splunk), generic webhook (--push-webhook).
+- every event carries log_source: what telemetry a SOC would need to see it.
+- risk scores print their parts (risk_factors: base / tool / sensitive port). they are
+  heuristics. nobody claims they are the chance a SOC catches something.
+
+html report:
+- technique x tactic heatmap, chain filter box, per-host timeline, telemetry hint per event,
+  risk tooltip, baseline diff section. no external js/css. dynamic values escaped.
+
+state / diff / tail / ci:
+- --state state.json: SHA-256 fingerprints only, no plaintext secrets. reports new / resolved
+  events and chains vs the previous run. --out-diff diff.json writes the diff.
+- --tail: polls the input files, prints new events as SEC lines, [ALERT] when a chain completes.
+- --fail-on LEVEL: exit 3 when the top severity reaches LEVEL.
+- json export: schema_version 2, attack_version, redaction, generated_at.
+
+llm side:
+- prompts are redacted even with --no-redact, descriptions cut at 500 chars, data marked as
+  untrusted, temperature 0.
+- local / ollama provider: any OpenAI-compatible server (--llm-base-url, default
+  http://127.0.0.1:11434/v1; REDSEC_LLM_API_KEY, REDSEC_LLM_MODEL).
+- --llm-cache: content-addressed cache. same input, same answer, no second request.
+- no LLM at all: --cluster-alerts auto|difflib|minhash. minhash = word-shingle clustering,
+  deterministic, difflib kept for legacy parity.
+
+## build
+
+    cargo build --release
+
+Windows GNU toolchain: windows-sys / ring / getrandom want dlltool.exe on PATH
+(C:\msys64\mingw64\bin).
+
+## tests
+
+    cargo test
+
+142 tests, debug and release. v1 ported suite, the v2 suite in tests/upgrade.rs (39), plus
+in-module tests for redaction, hashing, exporters, state. clippy clean.
+
+## security
+
+- #![forbid(unsafe_code)] in lib and bin.
+- TLS via rustls with cert verification on (ureq). nothing disables it.
+- secrets redacted by default in every exporter and before any LLM call. state file: SHA-256
+  only. cme / kerbrute events never hold passwords.
+- LogZilla / Splunk tokens never go to files or logs. error paths redact the token and truncate
+  the response body.
+- html escapes everything. CEF / Sigma / SEC escape newlines, |, = and regex metachars, so a
+  hostile hostname cannot inject a rule or a log line.
+- nmap XML depth cap 256. regex crate only, no ReDoS. YAML rules validated strictly: unknown
+  event types, severities, fields, ops, thresholds rejected, bad files skipped.
+- LLM base URL must be http(s). LLM cache keys are SHA-256.
+- default rules and ATT&CK data are include_str! - no runtime data path to hijack.
+- .env loader never overwrites a variable that is already set in the environment.
+- provider API keys come from env only.
+
+## layout
+
+    src/main.rs              clap CLI: version, logzilla-test, scan
+    src/correlation/         engine + rules/default.yaml
+    src/mitre/               ATT&CK lookup, sub-technique inference, mapper
+    src/parsers/             23 parsers
+    src/exporters/           html, ecs, ocsf, cef, sigma, splunk, webhook
+    src/redact.rs            secret redaction, default on
+    src/state.rs             run state + diff (SHA-256 fingerprints)
+    src/tail.rs              --tail mode
+    src/smart_correlation/   LLM + minhash clustering
+    data/attack_enterprise.json   ATT&CK v20.2 extract, 706 techniques
+    tests/upgrade.rs         v2 tests
+    tests/tools/compare_e2e.py    v1 parity harness (old baseline)

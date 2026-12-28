@@ -1,0 +1,4 @@
+# Hydra output
+[STATUS] 64 tasks, 0 valid passwords found on 10.0.0.9
+[22][ssh] host: 192.168.1.10   login: admin   password: s3cret
+[80][http-get] host: 192.168.1.11   login: user   password: pass

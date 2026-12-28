@@ -1,0 +1,1 @@
+{"template-id":"test-vuln","info":{"name":"Test Vuln","severity":"high"},"host":"http://10.10.10.5","matched-at":"http://10.10.10.5/test","type":"http","timestamp":"2024-06-01T12:05:00Z"}

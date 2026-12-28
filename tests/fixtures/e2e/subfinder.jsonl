@@ -1,0 +1,3 @@
+{"host":"www.example.com","input":"example.com","source":["crtsh","dnsdumpster"],"ip":"1.2.3.4"}
+{"host":"api.example.com","input":"example.com","sources":["hackertarget"]}
+{"input":"example.com"}

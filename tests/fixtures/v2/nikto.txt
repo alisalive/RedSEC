@@ -1,0 +1,12 @@
+- Nikto v2.5.0
+---------------------------------------------------------------------------
++ Target IP:          10.10.10.5
++ Target Hostname:    10.10.10.5
++ Target Port:        80
++ Start Time:         2024-06-01 12:00:00 (GMT)
+---------------------------------------------------------------------------
++ Server: Apache/2.4.49 (Unix)
++ /admin/: Directory indexing found.
++ OSVDB-3092: /admin/: This might be interesting...
++ /.git/index: Git Index file may contain directory listing information.
++ 1 host(s) tested

@@ -1,0 +1,4 @@
+[
+ {"url":"http://app.example.com/item?id=1","dbms":"MySQL","data":"entry","techniques":["boolean-based blind","time-based blind"],"place":"GET","parameter":"id"},
+ {"url":"https://app.example.com/x","dbms":"unknown"}
+]
